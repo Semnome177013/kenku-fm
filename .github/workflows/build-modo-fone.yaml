@@ -1,0 +1,26 @@
+name: Build Kenku FM (Modo fone) - Windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Node Config
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+          cache: "yarn"
+      - name: Install Dependencies
+        run: yarn install --non-interactive --frozen-lockfile
+      - name: Make Package
+        run: yarn run make
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kenku-FM-Modo-Fone-Windows
+          path: out/make/squirrel.windows/**/*.exe
