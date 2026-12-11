@@ -4,6 +4,9 @@ import ListItemButton from "@mui/material/ListItemButton";
 import ListItemText from "@mui/material/ListItemText";
 import PlayArrow from "@mui/icons-material/PlayArrowRounded";
 import Pause from "@mui/icons-material/PauseRounded";
+import Headphones from "@mui/icons-material/HeadphonesRounded";
+import Tooltip from "@mui/material/Tooltip";
+import { startPreview, stopPreview, usePreview } from "../preview/previewStore";
 import IconButton from "@mui/material/IconButton";
 import Paper from "@mui/material/Paper";
 
@@ -37,6 +40,16 @@ export function TrackItem({ track, playlist, onPlay }: TrackItemProps) {
     (state: RootState) => state.playlistPlayback.playing && isCurrentTrack,
   );
   const dispatch = useDispatch();
+  const preview = usePreview();
+  const isPreview = preview?.track.id === track.id;
+
+  function handlePreview() {
+    if (isPreview) {
+      stopPreview();
+    } else {
+      startPreview(track, playlist.id, [...playlist.tracks]);
+    }
+  }
 
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -109,6 +122,15 @@ export function TrackItem({ track, playlist, onPlay }: TrackItemProps) {
               typography: "body1",
             }}
           />
+          <Tooltip title={isPreview ? "Parar a prévia" : "Ouvir no fone (prévia, não vai pro Discord)"}>
+            <IconButton
+              aria-label="Ouvir no fone"
+              color={isPreview ? "secondary" : "default"}
+              onClick={handlePreview}
+            >
+              <Headphones />
+            </IconButton>
+          </Tooltip>
           <IconButton
             aria-label={playing ? "pause" : "play"}
             onClick={handlePlayPause}

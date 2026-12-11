@@ -12,6 +12,9 @@ import {
 } from "./playlistPlaybackSlice";
 import { Track } from "./playlistsSlice";
 
+/** Opções da troca de música: de onde começar (s) e quanto tempo de transição (ms; 0 = na hora) */
+export type PlayOptions = { seek?: number; fadeMs?: number };
+
 export function usePlaylistPlayback(onError: (message: string) => void) {
   const trackRef = useRef<Howl | null>(null);
   const animationRef = useRef<number | null>(null);
@@ -32,7 +35,8 @@ export function usePlaylistPlayback(onError: (message: string) => void) {
   const dispatch = useDispatch();
 
   const play = useCallback(
-    (track: Track) => {
+    (track: Track, options?: PlayOptions) => {
+      const fadeMs = options?.fadeMs ?? 1000;
       let prevTrack = trackRef.current;
       function removePrevTrack() {
         if (prevTrack) {
@@ -57,6 +61,9 @@ export function usePlaylistPlayback(onError: (message: string) => void) {
 
         trackRef.current = howl;
         howl.once("load", () => {
+          if (options?.seek) {
+            howl.seek(Math.min(options.seek, Math.max(0, howl.duration() - 1)));
+          }
           dispatch(
             playTrack({
               track,
@@ -64,11 +71,20 @@ export function usePlaylistPlayback(onError: (message: string) => void) {
             })
           );
           // Fade out previous track and fade in new track
+          const targetVolume = store.getState().playlistPlayback.volume;
           if (prevTrack) {
-            prevTrack.fade(prevTrack.volume(), 0, 1000);
-            prevTrack.once("fade", removePrevTrack);
+            if (fadeMs > 0) {
+              prevTrack.fade(prevTrack.volume(), 0, fadeMs);
+              prevTrack.once("fade", removePrevTrack);
+            } else {
+              removePrevTrack();
+            }
           }
-          howl.fade(0, store.getState().playlistPlayback.volume, 1000);
+          if (fadeMs > 0) {
+            howl.fade(0, targetVolume, fadeMs);
+          } else {
+            howl.volume(targetVolume);
+          }
           // Update playback
           // Create playback animation
           if (animationRef.current !== null) {

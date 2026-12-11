@@ -25,6 +25,20 @@ ipcRenderer.on(
   }
 );
 
+ipcRenderer.on(
+  "AUDIO_CAPTURE_PREVIEW_PLAY",
+  (_, data: Uint8Array, offset: number) => {
+    audioCaptureManager.playPreview(data, offset).catch((error) => {
+      console.error("Unable to play preview");
+      console.error(error);
+    });
+  }
+);
+
+ipcRenderer.on("AUDIO_CAPTURE_PREVIEW_STOP", () => {
+  audioCaptureManager.stopPreview();
+});
+
 ipcRenderer.on("AUDIO_CAPTURE_SET_LOOPBACK", (_, loopback: boolean) => {
   audioCaptureManager.setLoopback(loopback);
 });

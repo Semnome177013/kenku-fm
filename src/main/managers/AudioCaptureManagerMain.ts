@@ -3,6 +3,23 @@ import { TypedEmitter } from "tiny-typed-emitter";
 import { Readable } from "stream";
 import { WebSocketServer, WebSocket } from "ws";
 import prism from "prism-media";
+import { promises as fs } from "fs";
+
+/** Converte o endereço de faixa do Kenku (file://C:/... ou caminho) em caminho de arquivo */
+function filePathFromUrl(url: string): string {
+  let p = decodeURIComponent(url.replace(/^file:\/\//, ""));
+  if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1);
+  return p;
+}
+
+/** Lê o áudio da prévia (arquivo local ou http) */
+async function loadPreviewAudio(url: string): Promise<Uint8Array> {
+  if (/^https?:\/\//i.test(url)) {
+    const response = await fetch(url);
+    return new Uint8Array(await response.arrayBuffer());
+  }
+  return new Uint8Array(await fs.readFile(filePathFromUrl(url)));
+}
 
 declare const AUDIO_CAPTURE_WINDOW_WEBPACK_ENTRY: string;
 declare const AUDIO_CAPTURE_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
@@ -67,10 +84,16 @@ export class AudioCaptureManagerMain extends TypedEmitter<AudioCaptureManagerEve
       this._handleStopBrowserViewStream
     );
 
+    // Modo fone: prévia da próxima música só no fone do mestre (não vai para o Discord)
+    ipcMain.handle("PLAYER_PREVIEW_PLAY", this._handlePreviewPlay);
+    ipcMain.on("PLAYER_PREVIEW_STOP", this._handlePreviewStop);
+
     this._wss.on("connection", this._handleWebsocketConnection);
   }
 
   destroy() {
+    ipcMain.removeHandler("PLAYER_PREVIEW_PLAY");
+    ipcMain.off("PLAYER_PREVIEW_STOP", this._handlePreviewStop);
     ipcMain.off("AUDIO_CAPTURE_START", this._handleStart);
     ipcMain.off("AUDIO_CAPTURE_SET_LOOPBACK", this._handleSetLoopback);
     ipcMain.off("AUDIO_CAPTURE_SET_MUTED", this._handleSetMuted);
@@ -108,6 +131,24 @@ export class AudioCaptureManagerMain extends TypedEmitter<AudioCaptureManagerEve
     streamingMode: "lowLatency" | "performance"
   ) => {
     this._browserWindow.webContents.send("AUDIO_CAPTURE_START", streamingMode);
+  };
+
+  _handlePreviewPlay = async (
+    _: Electron.IpcMainInvokeEvent,
+    url: string,
+    offset: number
+  ): Promise<boolean> => {
+    const data = await loadPreviewAudio(url);
+    this._browserWindow.webContents.send(
+      "AUDIO_CAPTURE_PREVIEW_PLAY",
+      data,
+      offset || 0
+    );
+    return true;
+  };
+
+  _handlePreviewStop = () => {
+    this._browserWindow.webContents.send("AUDIO_CAPTURE_PREVIEW_STOP");
   };
 
   _handleSetLoopback = (_: Electron.IpcMainEvent, loopback: boolean) => {

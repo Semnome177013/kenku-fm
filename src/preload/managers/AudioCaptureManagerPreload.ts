@@ -50,6 +50,12 @@ export class AudioCaptureManagerPreload {
 
   _ws?: WebSocket;
 
+  /** Modo fone: joga a mixagem que vai pro Discord para o lado esquerdo do fone local */
+  _loopbackPanner?: StereoPannerNode;
+  /** Modo fone: contexto e fonte da prévia (só no fone, lado direito; nunca vai para o Discord) */
+  _previewContext?: AudioContext;
+  _previewSource?: AudioBufferSourceNode;
+
   /**
    * Create the Audio Context, setup the communication socket and start the
    * internal PCM stream for communicating between the renderer and main context
@@ -113,6 +119,59 @@ export class AudioCaptureManagerPreload {
     this._audioOutputElement.muted = !loopback;
   }
 
+  /**
+   * Modo fone: toca a prévia só no fone local, no lado direito,
+   * e passa a música atual (o que vai pro Discord) para o lado esquerdo
+   */
+  async playPreview(data: Uint8Array, offset: number): Promise<void> {
+    this.stopPreview();
+    if (!this._previewContext) {
+      this._previewContext = new AudioContext({ latencyHint: "playback" });
+    }
+    const context = this._previewContext;
+    if (context.state === "suspended") {
+      await context.resume();
+    }
+    const copy = data.buffer.slice(
+      data.byteOffset,
+      data.byteOffset + data.byteLength
+    ) as ArrayBuffer;
+    const buffer = await context.decodeAudioData(copy);
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    const panner = context.createStereoPanner();
+    panner.pan.value = 1;
+    source.connect(panner);
+    panner.connect(context.destination);
+    source.onended = () => {
+      if (this._previewSource === source) {
+        this.stopPreview();
+      }
+    };
+    source.start(0, Math.max(0, Math.min(offset || 0, buffer.duration - 0.1)));
+    this._previewSource = source;
+    if (this._loopbackPanner) {
+      this._loopbackPanner.pan.value = -1;
+    }
+  }
+
+  /** Para a prévia e devolve a música atual para os dois lados do fone */
+  stopPreview(): void {
+    const source = this._previewSource;
+    this._previewSource = undefined;
+    if (source) {
+      try {
+        source.stop();
+      } catch {
+        // já tinha parado
+      }
+      source.disconnect();
+    }
+    if (this._loopbackPanner) {
+      this._loopbackPanner.pan.value = 0;
+    }
+  }
+
   async startExternalAudioCapture(deviceId: string): Promise<void> {
     try {
       const streamConfig: MediaStreamConstraints = {
@@ -171,7 +230,11 @@ export class AudioCaptureManagerPreload {
   async _setupLoopback(): Promise<void> {
     // Create loopback media element
     const mediaDestination = this._audioContext.createMediaStreamDestination();
-    this._audioOutputNode.connect(mediaDestination);
+    // O panner só mexe no que o mestre ouve localmente; o Discord recebe a mixagem sem alteração
+    this._loopbackPanner = this._audioContext.createStereoPanner();
+    this._loopbackPanner.pan.value = this._previewSource ? -1 : 0;
+    this._audioOutputNode.connect(this._loopbackPanner);
+    this._loopbackPanner.connect(mediaDestination);
 
     this._audioOutputElement = document.createElement("audio");
     this._audioOutputElement.srcObject = mediaDestination.stream;

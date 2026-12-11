@@ -67,6 +67,12 @@ const api = {
   soundboardGetAllReply: (soundboards: SoundboardsReply) => {
     ipcRenderer.send("PLAYER_REMOTE_SOUNDBOARD_GET_ALL_REPLY", soundboards);
   },
+  previewPlay: (url: string, offset: number): Promise<boolean> => {
+    return ipcRenderer.invoke("PLAYER_PREVIEW_PLAY", url, offset);
+  },
+  previewStop: () => {
+    ipcRenderer.send("PLAYER_PREVIEW_STOP");
+  },
   getPathForFile: (file: File) => {
     return webUtils.getPathForFile(file);
   } 

@@ -5,6 +5,13 @@ import Snackbar from "@mui/material/Snackbar";
 import Alert from "@mui/material/Alert";
 
 import { Routes, Route } from "react-router-dom";
+import { useDispatch } from "react-redux";
+import { startQueue } from "../features/playlists/playlistPlaybackSlice";
+import {
+  getPreview,
+  previewPosition,
+  stopPreview,
+} from "../features/preview/previewStore";
 
 import { Player } from "../features/player/Player";
 import { usePlaylistPlayback } from "../features/playlists/usePlaylistPlayback";
@@ -42,6 +49,28 @@ export function App() {
 
   const playlist = usePlaylistPlayback(handleError);
   const soundboard = useSoundboardPlayback(handleError);
+  const dispatch = useDispatch();
+
+  // Modo fone: a prévia vira a música do Discord, do ponto em que está no fone
+  const handlePreviewSwitch = useCallback(
+    (fadeMs: number) => {
+      const preview = getPreview();
+      if (!preview) {
+        return;
+      }
+      const seek = previewPosition(preview);
+      dispatch(
+        startQueue({
+          tracks: preview.tracks,
+          trackId: preview.track.id,
+          playlistId: preview.playlistId,
+        })
+      );
+      playlist.play(preview.track, { seek, fadeMs });
+      stopPreview();
+    },
+    [playlist.play]
+  );
 
   return (
     <>
@@ -77,6 +106,7 @@ export function App() {
         onPlaylistNext={playlist.next}
         onPlaylistPrevious={playlist.previous}
         onSoundboardStop={soundboard.stop}
+        onPreviewSwitch={handlePreviewSwitch}
       />
       <PlaylistMediaSession
         onSeek={playlist.seek}

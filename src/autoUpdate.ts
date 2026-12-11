@@ -14,6 +14,11 @@ function checkForAppUpdates() {
 }
 
 export function runAutoUpdate(window: BrowserWindow) {
+  // Versão com Modo fone: sem atualização automática, senão a versão oficial
+  // substituiria esta e o Modo fone sumiria.
+  if (process.env.KENKU_MODO_FONE_AUTO_UPDATE !== "1") {
+    return;
+  }
   if (process.platform === "win32" || process.platform == "darwin") {
     const server = "https://download.kenku.fm";
     let url = `${server}/update/${process.platform}/${process.arch}/${app.getVersion()}`;
